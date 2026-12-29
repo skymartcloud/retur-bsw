@@ -55,6 +55,7 @@
     .btn-primary:hover { background: var(--primary-dark); }
     .btn-secondary { background: #e5e7eb; color: #111827; }
     .btn-success { background: var(--success); color: #fff; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
     #reader { width: 100%; max-width: 400px; margin: 10px auto; display: none; border-radius: 8px; overflow: hidden; }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
@@ -71,6 +72,8 @@
     .badge-pending { background: #fef08a; color: #854d0e; }
     .badge-taken   { background: #bfdbfe; color: #1e40af; }
     .badge-done    { background: #bbf7d0; color: #166534; }
+    .badge-saved   { background: #dcfce7; color: #166534; }
+    .badge-draft   { background: #fef3c7; color: #92400e; }
 
     .po-input { margin-top: 6px; padding: 6px 8px; font-size: 12px; }
     .status-msg { margin-top: 10px; font-size: 13px; font-weight: 600; }
@@ -79,6 +82,36 @@
       background: #eff6ff; color: var(--primary-dark); padding: 8px 14px;
       border-radius: 8px; font-size: 13px; font-weight: 600;
     }
+
+    /* Box Buat List Retur & Accordion List */
+    .create-box-btn {
+      width: 100%; text-align: left; background: #eff6ff; border: 2px dashed #60a5fa;
+      color: #1e40af; padding: 14px 18px; border-radius: 10px; font-size: 15px;
+      font-weight: 700; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+    }
+    .create-box-btn:hover { background: #dbeafe; }
+    .list-builder-panel {
+      border: 1px solid #bfdbfe; border-radius: 10px; padding: 16px;
+      margin-top: 12px; background: #f8fafc; display: none;
+    }
+    .list-builder-panel.open { display: block; }
+    .list-card {
+      border: 1px solid #d1d5db; border-radius: 10px; margin-bottom: 12px;
+      background: #fff; overflow: hidden;
+    }
+    .list-card-header {
+      padding: 12px 16px; background: #f9fafb; display: flex;
+      justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      cursor: pointer; border-bottom: 1px solid #e5e7eb;
+    }
+    .list-card-title { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; }
+    .arrow-btn {
+      background: #e5e7eb; border: none; border-radius: 6px; width: 28px; height: 28px;
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px;
+    }
+    .list-card-body { padding: 12px 16px; display: none; }
+    .list-card-body.open { display: block; }
+    .list-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 
     /* Modal PIN */
     .modal-backdrop {
@@ -103,9 +136,10 @@
   </header>
 
   <div class="tabs">
-    <button class="tab-btn active" data-tab="inputTab" onclick="handleTabClick('inputTab', this)">1. Input Retur</button>
-    <button class="tab-btn" data-tab="rekapTab" onclick="handleTabClick('rekapTab', this)">🔒 2. Rekap Retur</button>
-    <button class="tab-btn" data-tab="agenTab" onclick="handleTabClick('agenTab', this)">🔒 3. Rekap per Distributor</button>
+    <button class="tab-btn active" data-tab="inputTab" onclick="handleTabClick('inputTab')">1. Input Retur</button>
+    <button class="tab-btn" data-tab="rekapTab" onclick="handleTabClick('rekapTab')">🔒 2. Rekap Retur</button>
+    <button class="tab-btn" data-tab="agenTab" onclick="handleTabClick('agenTab')">🔒 3. Rekap per Distributor</button>
+    <button class="tab-btn" data-tab="penyerahanTab" onclick="handleTabClick('penyerahanTab')">4. Data Penyerahan Returan</button>
   </div>
 
   <!-- TAB 1: INPUT RETUR -->
@@ -249,6 +283,75 @@
       </div>
     </div>
   </div>
+
+  <!-- TAB 4: DATA PENYERAHAN RETURAN -->
+  <div id="penyerahanTab" class="tab-content">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+        <h2 style="margin:0; font-size:17px;">Data Penyerahan Returan</h2>
+        <button class="btn btn-secondary" onclick="loadPenyerahanLists()">🔄 Refresh List</button>
+      </div>
+
+      <!-- Box Klik: Buat List Retur -->
+      <button type="button" class="create-box-btn" onclick="toggleBuilderPanel()">
+        <span>➕ Buat List Retur</span>
+        <span id="builderArrow">▼</span>
+      </button>
+
+      <div id="listBuilderPanel" class="list-builder-panel">
+        <div class="filter-bar">
+          <div class="form-group" style="min-width:220px;">
+            <label for="pickAgen">Filter Nama Agen / Distributor</label>
+            <select id="pickAgen" onchange="renderBuilderItems()">
+              <option value="">-- Semua Agen --</option>
+            </select>
+          </div>
+          <div class="form-group" style="min-width:220px;">
+            <label for="pickStatus">Filter Status Barang</label>
+            <select id="pickStatus" onchange="renderBuilderItems()">
+              <option value="">-- Semua Status --</option>
+              <option value="----">----</option>
+              <option value="Sedang Pengajuan ke Sales">Sedang Pengajuan ke Sales</option>
+              <option value="Sudah Diambil Sales">Sudah Diambil Sales</option>
+              <option value="Proses Retur Selesai">Proses Retur Selesai</option>
+            </select>
+          </div>
+          <div class="summary-pill" id="builderSummary">0 item ditampilkan</div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:40px;"><input type="checkbox" id="checkAllBuilder" onchange="toggleAllBuilder(this.checked)"></th>
+                <th>Barcode</th>
+                <th>Nama Agen</th>
+                <th>Nama Barang</th>
+                <th>Qty</th>
+                <th>Alasan</th>
+                <th>Status Barang</th>
+              </tr>
+            </thead>
+            <tbody id="builderTableBody">
+              <tr><td colspan="7" style="text-align:center; color:#6b7280;">Pilih filter untuk memuat data retur.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary" onclick="createListFromSelection()">📋 Buat List Retur</button>
+          <span id="builderMsg" class="status-msg" style="margin-top:8px;"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0; font-size:16px;">Daftar List Returan</h3>
+      <div id="penyerahanListsContainer">
+        <div style="text-align:center; color:#6b7280; padding:16px;">Memuat list penyerahan returan...</div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- Modal PIN -->
@@ -274,6 +377,9 @@
   let barcodeMap = new Map();
   let nameMap = new Map();
   let allReturData = [];
+  let penyerahanLists = [];
+  let builderFilteredItems = [];
+  let openListIds = new Set();
   let html5QrCode = null;
   let scannerRunning = false;
   let rekapUnlocked = false;
@@ -301,7 +407,7 @@
     });
   }
 
-  function handleTabClick(tabId, btn) {
+  function handleTabClick(tabId) {
     if ((tabId === 'rekapTab' || tabId === 'agenTab') && !rekapUnlocked) {
       pendingTabId = tabId;
       openPinModal(tabId === 'rekapTab' ? 'Tab Rekap Retur' : 'Tab Rekap per Distributor');
@@ -316,6 +422,10 @@
     document.getElementById(tabId).classList.add('active');
     if (tabId === 'rekapTab') renderRekapTable();
     if (tabId === 'agenTab')  renderDistributorTable();
+    if (tabId === 'penyerahanTab') {
+      renderBuilderItems();
+      renderPenyerahanLists();
+    }
   }
 
   function openPinModal(labelText) {
@@ -362,10 +472,8 @@
     const res = await fetch(withCacheBust(WEB_APP_URL, { action }), { cache: 'no-store' });
     const text = await res.text();
     let json;
-    try {
-      json = JSON.parse(text);
-    } catch (_) {
-      throw new Error('Respons bukan JSON (cek izin akses Web App / login Google).');
+    try { json = JSON.parse(text); } catch (_) {
+      throw new Error('Respons bukan JSON (cek izin akses Web App).');
     }
     if (!res.ok || json.success === false) {
       throw new Error(json.message || 'Gagal mengambil data dari server.');
@@ -382,10 +490,8 @@
     });
     const text = await res.text();
     let json;
-    try {
-      json = JSON.parse(text);
-    } catch (_) {
-      throw new Error('Respons bukan JSON (cek izin akses Web App / login Google).');
+    try { json = JSON.parse(text); } catch (_) {
+      throw new Error('Respons bukan JSON (cek izin akses Web App).');
     }
     if (!res.ok || json.success === false) {
       throw new Error(json.message || 'Gagal menyimpan data ke Google Sheet.');
@@ -398,8 +504,7 @@
       const data = await apiGet('getProducts');
       const barcodeList = document.getElementById('barcodeList');
       const produkList = document.getElementById('produkList');
-      let bOpts = '';
-      let pOpts = '';
+      let bOpts = '', pOpts = '';
 
       (data || []).forEach(item => {
         const bc = String(item[0] || '').trim();
@@ -420,17 +525,15 @@
       document.getElementById('dbStatus').textContent = `Database siap: ${(data || []).length} produk`;
     } catch (err) {
       document.getElementById('dbStatus').textContent = 'Gagal memuat database';
-      console.error(err);
     }
 
-    loadReturData();
+    await loadReturData();
+    await loadPenyerahanLists();
   };
 
   function lookupByBarcode(val) {
     const key = val.trim().toUpperCase();
-    if (barcodeMap.has(key)) {
-      document.getElementById('namaProduk').value = barcodeMap.get(key);
-    }
+    if (barcodeMap.has(key)) document.getElementById('namaProduk').value = barcodeMap.get(key);
   }
 
   function lookupByName(val) {
@@ -456,7 +559,7 @@
       () => {}
     ).then(() => { scannerRunning = true; })
      .catch(err => {
-       alert('Gagal membuka kamera. Pastikan izin kamera diaktifkan: ' + err);
+       alert('Gagal membuka kamera: ' + err);
        stopScanner();
      });
   }
@@ -515,6 +618,7 @@
       renderRekapTable();
       updateDistributorOptions();
       renderDistributorTable();
+      renderBuilderItems();
     } catch (err) {
       document.getElementById('rekapTableBody').innerHTML =
         `<tr><td colspan="10" style="text-align:center; color:#dc2626;">Gagal memuat data: ${escapeHtml(err.message)}</td></tr>`;
@@ -568,7 +672,7 @@
               placeholder="Input nomor PO tagihan yang dipotong">
           </td>
           <td>
-            <button type="button" class="btn btn-success" style="padding:6px 10px; font-size:12px;" onclick="saveStatus(${r.rowIndex}, this)">Simpan</button>
+            <button type="button" class="btn btn-success btn-sm" onclick="saveStatus(${r.rowIndex}, this)">Simpan</button>
           </td>
         </tr>
       `;
@@ -577,8 +681,7 @@
 
   function togglePO(rowIndex) {
     const nota = document.getElementById(`nota-${rowIndex}`).value;
-    const poEl = document.getElementById(`po-${rowIndex}`);
-    poEl.style.display = nota === 'Potong Tagihan' ? 'block' : 'none';
+    document.getElementById(`po-${rowIndex}`).style.display = nota === 'Potong Tagihan' ? 'block' : 'none';
   }
 
   async function saveStatus(rowIndex, btn) {
@@ -603,12 +706,18 @@
 
   function updateDistributorOptions() {
     const filterEl = document.getElementById('filterDistributor');
+    const pickAgenEl = document.getElementById('pickAgen');
     const distList = document.getElementById('distributorList');
-    const currentVal = filterEl.value;
+    const curFilter = filterEl.value;
+    const curPick = pickAgenEl.value;
     const uniqueDist = [...new Set(allReturData.map(r => r.distributor).filter(Boolean))].sort();
 
-    filterEl.innerHTML = '<option value="">-- Semua Distributor --</option>' +
-      uniqueDist.map(d => `<option value="${escapeHtml(d)}" ${d === currentVal ? 'selected' : ''}>${escapeHtml(d)}</option>`).join('');
+    const optsHtml = uniqueDist.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+    filterEl.innerHTML = '<option value="">-- Semua Distributor --</option>' + optsHtml;
+    filterEl.value = curFilter;
+
+    pickAgenEl.innerHTML = '<option value="">-- Semua Agen --</option>' + optsHtml;
+    pickAgenEl.value = curPick;
 
     distList.innerHTML = uniqueDist.map(d => `<option value="${escapeHtml(d)}">`).join('');
   }
@@ -643,6 +752,265 @@
         </tr>
       `;
     }).join('');
+  }
+
+  // ===== TAB 4: DATA PENYERAHAN RETURAN =====
+  function toggleBuilderPanel() {
+    const panel = document.getElementById('listBuilderPanel');
+    const arrow = document.getElementById('builderArrow');
+    const isOpen = panel.classList.toggle('open');
+    arrow.textContent = isOpen ? '▲' : '▼';
+    if (isOpen) renderBuilderItems();
+  }
+
+  function renderBuilderItems() {
+    const agen = document.getElementById('pickAgen').value;
+    const statusF = document.getElementById('pickStatus').value;
+
+    builderFilteredItems = allReturData.filter(r => {
+      const matchAgen = !agen || r.distributor === agen;
+      const matchStatus = !statusF || normalizeStatus(r.status) === statusF;
+      return matchAgen && matchStatus;
+    });
+
+    document.getElementById('builderSummary').textContent = `${builderFilteredItems.length} item ditampilkan`;
+    document.getElementById('checkAllBuilder').checked = false;
+
+    const tbody = document.getElementById('builderTableBody');
+    if (!builderFilteredItems.length) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#6b7280;">Tidak ada data yang cocok dengan filter.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = builderFilteredItems.map((r, idx) => {
+      const status = normalizeStatus(r.status);
+      const style = getStatusStyle(status);
+      return `
+        <tr class="${style.row}">
+          <td><input type="checkbox" class="builder-check" data-idx="${idx}"></td>
+          <td>${escapeHtml(r.barcode)}</td>
+          <td>${escapeHtml(r.distributor)}</td>
+          <td>${escapeHtml(r.namaProduk)}</td>
+          <td><strong>${escapeHtml(r.qty)}</strong></td>
+          <td>${escapeHtml(r.alasan)}</td>
+          <td><span class="badge ${style.badge}">${escapeHtml(status)}</span></td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function toggleAllBuilder(checked) {
+    document.querySelectorAll('.builder-check').forEach(cb => cb.checked = checked);
+  }
+
+  function createListFromSelection() {
+    const msg = document.getElementById('builderMsg');
+    const checked = [...document.querySelectorAll('.builder-check:checked')];
+    if (!checked.length) {
+      msg.style.color = '#dc2626';
+      msg.textContent = 'Centang minimal 1 barang terlebih dahulu.';
+      return;
+    }
+
+    const items = checked.map(cb => builderFilteredItems[Number(cb.dataset.idx)]);
+    const agen = document.getElementById('pickAgen').value || 'Semua Agen';
+    const statusFilter = document.getElementById('pickStatus').value || 'Semua Status';
+    const now = new Date();
+    const idList = 'LRT-' + now.getFullYear() +
+      String(now.getMonth() + 1).padStart(2, '0') +
+      String(now.getDate()).padStart(2, '0') + '-' +
+      String(now.getHours()).padStart(2, '0') +
+      String(now.getMinutes()).padStart(2, '0') +
+      String(now.getSeconds()).padStart(2, '0');
+    const timestamp = now.toISOString().slice(0, 19).replace('T', ' ');
+
+    penyerahanLists.unshift({
+      idList,
+      timestamp,
+      namaAgen: agen,
+      statusFilter,
+      saved: false,
+      items
+    });
+
+    openListIds.add(idList);
+    msg.style.color = '#16a34a';
+    msg.textContent = `✓ List ${idList} dibuat (${items.length} item). Klik "Simpan ke Sheet" di dalam list.`;
+    toggleAllBuilder(false);
+    document.getElementById('checkAllBuilder').checked = false;
+    renderPenyerahanLists();
+  }
+
+  async function loadPenyerahanLists() {
+    try {
+      const saved = await apiGet('getPenyerahan');
+      const drafts = penyerahanLists.filter(l => !l.saved);
+      penyerahanLists = [...drafts, ...(Array.isArray(saved) ? saved : [])];
+      renderPenyerahanLists();
+    } catch (err) {
+      document.getElementById('penyerahanListsContainer').innerHTML =
+        `<div style="color:#dc2626; text-align:center; padding:16px;">Gagal memuat list penyerahan: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function toggleListCard(idList) {
+    if (openListIds.has(idList)) openListIds.delete(idList);
+    else openListIds.add(idList);
+    renderPenyerahanLists();
+  }
+
+  function renderPenyerahanLists() {
+    const container = document.getElementById('penyerahanListsContainer');
+    if (!penyerahanLists.length) {
+      container.innerHTML = '<div style="text-align:center; color:#6b7280; padding:16px;">Belum ada list returan. Klik "Buat List Retur" di atas.</div>';
+      return;
+    }
+
+    container.innerHTML = penyerahanLists.map(list => {
+      const isOpen = openListIds.has(list.idList);
+      const totalQty = list.items.reduce((s, it) => s + (Number(it.qty) || 0), 0);
+      const statusBadge = list.saved
+        ? '<span class="badge badge-saved">✓ Tersimpan di Sheet</span>'
+        : '<span class="badge badge-draft">Draft (Belum Disimpan)</span>';
+
+      const rowsHtml = list.items.map((it, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td>${escapeHtml(it.barcode)}</td>
+          <td>${escapeHtml(it.distributor || list.namaAgen)}</td>
+          <td>${escapeHtml(it.namaProduk)}</td>
+          <td><strong>${escapeHtml(it.qty)}</strong></td>
+          <td>${escapeHtml(normalizeStatus(it.status))}</td>
+          <td>${escapeHtml(it.alasan || '-')}</td>
+          <td>${escapeHtml(it.statusNota || '-')}</td>
+          <td>${escapeHtml(it.nomorPO || '-')}</td>
+        </tr>
+      `).join('');
+
+      return `
+        <div class="list-card">
+          <div class="list-card-header" onclick="toggleListCard('${escapeHtml(list.idList)}')">
+            <div class="list-card-title">
+              <button type="button" class="arrow-btn" aria-label="Buka/Tutup">${isOpen ? '▲' : '▼'}</button>
+              <span>${escapeHtml(list.idList)} — ${escapeHtml(list.namaAgen)} (${list.items.length} item, ${totalQty} pcs)</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              ${statusBadge}
+              <span style="font-size:12px; color:#6b7280;">${escapeHtml(list.timestamp)}</span>
+            </div>
+          </div>
+          <div class="list-card-body ${isOpen ? 'open' : ''}">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>No</th>
+                    <th>Barcode</th>
+                    <th>Agen / Distributor</th>
+                    <th>Nama Barang</th>
+                    <th>Qty</th>
+                    <th>Status</th>
+                    <th>Alasan</th>
+                    <th>Status Nota</th>
+                    <th>Nomor PO</th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+            </div>
+            <div class="list-actions">
+              <button type="button" class="btn btn-primary btn-sm" onclick="printListRetur('${escapeHtml(list.idList)}')">🖨️ Print List Retur</button>
+              ${list.saved ? '' : `<button type="button" class="btn btn-success btn-sm" onclick="saveListToSheet('${escapeHtml(list.idList)}', this)">💾 Simpan ke Sheet</button>`}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function saveListToSheet(idList, btn) {
+    const list = penyerahanLists.find(l => l.idList === idList);
+    if (!list) return;
+    btn.disabled = true;
+    btn.textContent = 'Menyimpan...';
+    try {
+      await apiPost({
+        action: 'savePenyerahan',
+        idList: list.idList,
+        timestamp: list.timestamp,
+        namaAgen: list.namaAgen,
+        statusFilter: list.statusFilter,
+        items: list.items
+      });
+      list.saved = true;
+      renderPenyerahanLists();
+    } catch (err) {
+      alert('Gagal menyimpan ke sheet: ' + err.message);
+      btn.disabled = false;
+      btn.textContent = '💾 Simpan ke Sheet';
+    }
+  }
+
+  function printListRetur(idList) {
+    const list = penyerahanLists.find(l => l.idList === idList);
+    if (!list) return;
+    const totalQty = list.items.reduce((s, it) => s + (Number(it.qty) || 0), 0);
+    const rowsHtml = list.items.map((it, i) => `
+      <tr>
+        <td style="text-align:center;">${i + 1}</td>
+        <td>${escapeHtml(it.barcode)}</td>
+        <td>${escapeHtml(it.namaProduk)}</td>
+        <td style="text-align:center;"><strong>${escapeHtml(it.qty)}</strong></td>
+        <td>${escapeHtml(it.alasan || '-')}</td>
+        <td>${escapeHtml(normalizeStatus(it.status))}</td>
+        <td>${escapeHtml(it.statusNota || '-')} ${it.nomorPO ? '(' + escapeHtml(it.nomorPO) + ')' : ''}</td>
+      </tr>
+    `).join('');
+
+    const w = window.open('', '_blank', 'width=900,height=700');
+    w.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Print List Retur - ${escapeHtml(list.idList)}</title>
+        <style>
+          @page { size: A4 portrait; margin: 14mm; }
+          body { font-family: Arial, sans-serif; font-size: 12px; color: #111; }
+          h2 { margin: 0 0 6px; font-size: 18px; }
+          .meta { margin-bottom: 12px; font-size: 12px; line-height: 1.6; }
+          table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+          th, td { border: 1px solid #333; padding: 6px 8px; }
+          th { background: #f0f0f0; }
+          .sign { margin-top: 32px; display: flex; justify-content: space-between; text-align: center; }
+          .sign div { width: 200px; }
+          .sign .space { height: 55px; }
+        </style>
+      </head>
+      <body>
+        <h2>LIST PENYERAHAN BARANG RETUR</h2>
+        <div class="meta">
+          <strong>ID List:</strong> ${escapeHtml(list.idList)}<br>
+          <strong>Tanggal:</strong> ${escapeHtml(list.timestamp)}<br>
+          <strong>Agen / Distributor:</strong> ${escapeHtml(list.namaAgen)}<br>
+          <strong>Total Item:</strong> ${list.items.length} baris (${totalQty} pcs)
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>No</th><th>Barcode</th><th>Nama Barang</th><th>Qty</th><th>Alasan</th><th>Status</th><th>Nota / PO</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+        <div class="sign">
+          <div>Diserahkan Oleh,<div class="space"></div>( ___________________ )</div>
+          <div>Diterima Oleh (Sales/Agen),<div class="space"></div>( ___________________ )</div>
+        </div>
+        <script>window.onload = function(){ window.print(); };<\/script>
+      </body>
+      </html>
+    `);
+    w.document.close();
   }
 
   function escapeHtml(str) {
