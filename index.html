@@ -14,11 +14,10 @@
       --muted: #6b7280;
       --border: #e5e7eb;
       --success: #16a34a;
-      --warning: #d97706;
     }
     * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); }
-    .container { max-width: 1100px; margin: 0 auto; padding: 16px; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 16px; }
     header {
       background: var(--primary); color: #fff; padding: 16px 20px;
       border-radius: 12px; margin-bottom: 16px;
@@ -42,11 +41,11 @@
     .form-group { display: flex; flex-direction: column; gap: 6px; }
     .form-group.full { grid-column: 1 / -1; }
     label { font-size: 13px; font-weight: 600; color: #374151; }
-    input, select, textarea {
+    input, select {
       padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px;
       font-size: 14px; width: 100%; background: #fff;
     }
-    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
+    input:focus, select:focus { outline: none; border-color: var(--primary); }
     .barcode-row { display: flex; gap: 8px; }
     .btn {
       padding: 10px 16px; border: none; border-radius: 8px; cursor: pointer;
@@ -61,9 +60,7 @@
     table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
     th, td { padding: 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
     th { background: #f9fafb; font-weight: 600; color: #374151; white-space: nowrap; }
-    .badge {
-      display: inline-block; padding: 4px 8px; border-radius: 99px; font-size: 11px; font-weight: 600;
-    }
+    .badge { display: inline-block; padding: 4px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; }
     .badge-pending { background: #fef3c7; color: #92400e; }
     .badge-taken { background: #dbeafe; color: #1e40af; }
     .badge-done { background: #dcfce7; color: #166534; }
@@ -222,36 +219,85 @@
 </div>
 
 <script>
+  const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwwc-ArorNNqBLGTbQJxbVK7GUIgS0VC36Ncs0zd3sPQd9BrTM6wJCyjOeQFXfLg03l/exec';
+
   let barcodeMap = new Map();
   let nameMap = new Map();
   let allReturData = [];
   let html5QrCode = null;
   let scannerRunning = false;
 
-  // Inisialisasi saat halaman dibuka
-  window.onload = function() {
-    google.script.run.withSuccessHandler(function(data) {
+  function withCacheBust(url, params = {}) {
+    const u = new URL(url);
+    Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
+    u.searchParams.set('_t', Date.now());
+    return u.toString();
+  }
+
+  async function apiGet(action) {
+    const res = await fetch(withCacheBust(WEB_APP_URL, { action }), { cache: 'no-store' });
+    const text = await res.text();
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch (_) {
+      throw new Error('Respons bukan JSON (cek izin akses Web App / login Google).');
+    }
+    if (!res.ok || json.success === false) {
+      throw new Error(json.message || 'Gagal mengambil data dari server.');
+    }
+    return json.data;
+  }
+
+  async function apiPost(payload) {
+    const res = await fetch(withCacheBust(WEB_APP_URL), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      cache: 'no-store'
+    });
+    const text = await res.text();
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch (_) {
+      throw new Error('Respons bukan JSON (cek izin akses Web App / login Google).');
+    }
+    if (!res.ok || json.success === false) {
+      throw new Error(json.message || 'Gagal menyimpan data ke Google Sheet.');
+    }
+    return json;
+  }
+
+  window.onload = async function() {
+    try {
+      const data = await apiGet('getProducts');
       const barcodeList = document.getElementById('barcodeList');
       const produkList = document.getElementById('produkList');
       let bOpts = '';
       let pOpts = '';
 
-      data.forEach(item => {
-        const bc = item[0];
-        const nm = item[1];
+      (data || []).forEach(item => {
+        const bc = String(item[0] || '').trim();
+        const nm = String(item[1] || '').trim();
         if (bc) barcodeMap.set(bc.toUpperCase(), nm);
         if (nm) nameMap.set(nm.toUpperCase(), bc);
       });
 
-      // Isi datalist terbatas agar browser tetap ringan
-      data.slice(0, 5000).forEach(item => {
-        if (item[0]) bOpts += `<option value="${escapeHtml(item[0])}">${escapeHtml(item[1])}</option>`;
-        if (item[1]) pOpts += `<option value="${escapeHtml(item[1])}">`;
+      (data || []).slice(0, 5000).forEach(item => {
+        const bc = String(item[0] || '').trim();
+        const nm = String(item[1] || '').trim();
+        if (bc) bOpts += `<option value="${escapeHtml(bc)}">${escapeHtml(nm)}</option>`;
+        if (nm) pOpts += `<option value="${escapeHtml(nm)}">`;
       });
+
       barcodeList.innerHTML = bOpts;
       produkList.innerHTML = pOpts;
-      document.getElementById('dbStatus').textContent = `Database siap: ${data.length} produk`;
-    }).getProductDatabase();
+      document.getElementById('dbStatus').textContent = `Database siap: ${(data || []).length} produk`;
+    } catch (err) {
+      document.getElementById('dbStatus').textContent = 'Gagal memuat database';
+      console.error(err);
+    }
 
     loadReturData();
   };
@@ -278,7 +324,6 @@
     }
   }
 
-  // Fitur Scan Barcode Kamera
   function toggleScanner() {
     if (scannerRunning) { stopScanner(); return; }
     document.getElementById('scannerWrap').style.display = 'block';
@@ -311,8 +356,7 @@
     }
   }
 
-  // Submit Form Retur
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     const btn = document.getElementById('submitBtn');
     const msg = document.getElementById('formMsg');
@@ -321,39 +365,44 @@
     msg.textContent = '';
 
     const payload = {
+      action: 'submitRetur',
       staff: document.getElementById('staff').value,
       barcode: document.getElementById('barcode').value.trim(),
       namaProduk: document.getElementById('namaProduk').value.trim(),
-      qty: document.getElementById('qty').value,
+      qty: Number(document.getElementById('qty').value),
       distributor: document.getElementById('distributor').value.trim(),
       alasan: document.getElementById('alasan').value.trim()
     };
 
-    google.script.run.withSuccessHandler(function(res) {
-      btn.disabled = false;
-      btn.textContent = 'Submit Retur';
+    try {
+      const res = await apiPost(payload);
       msg.style.color = '#16a34a';
-      msg.textContent = '✓ ' + res.message;
+      msg.textContent = '✓ ' + (res.message || 'Data retur berhasil disimpan!');
       document.getElementById('barcode').value = '';
       document.getElementById('namaProduk').value = '';
       document.getElementById('qty').value = '';
       document.getElementById('alasan').value = '';
-      loadReturData();
-    }).withFailureHandler(function(err) {
-      btn.disabled = false;
-      btn.textContent = 'Submit Retur';
+      await loadReturData();
+    } catch (err) {
       msg.style.color = '#dc2626';
       msg.textContent = 'Gagal menyimpan: ' + err.message;
-    }).submitRetur(payload);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Submit Retur';
+    }
   }
 
-  function loadReturData() {
-    google.script.run.withSuccessHandler(function(rows) {
-      allReturData = rows || [];
+  async function loadReturData() {
+    try {
+      const rows = await apiGet('getRetur');
+      allReturData = Array.isArray(rows) ? rows : [];
       renderRekapTable();
       updateDistributorOptions();
       renderDistributorTable();
-    }).getReturData();
+    } catch (err) {
+      document.getElementById('rekapTableBody').innerHTML =
+        `<tr><td colspan="10" style="text-align:center; color:#dc2626;">Gagal memuat data: ${escapeHtml(err.message)}</td></tr>`;
+    }
   }
 
   function renderRekapTable() {
@@ -406,23 +455,30 @@
     poEl.style.display = nota === 'Potong Tagihan' ? 'block' : 'none';
   }
 
-  function saveStatus(rowIndex, btn) {
+  async function saveStatus(rowIndex, btn) {
     const status = document.getElementById(`st-${rowIndex}`).value;
     const statusNota = document.getElementById(`nota-${rowIndex}`).value;
     const nomorPO = document.getElementById(`po-${rowIndex}`).value.trim();
 
     btn.disabled = true;
     btn.textContent = '...';
-    google.script.run.withSuccessHandler(function() {
-      btn.disabled = false;
+    try {
+      await apiPost({
+        action: 'updateStatus',
+        rowIndex,
+        status,
+        statusNota,
+        nomorPO
+      });
       btn.textContent = '✓ OK';
       setTimeout(() => btn.textContent = 'Simpan', 1200);
-      loadReturData();
-    }).withFailureHandler(function(err) {
-      btn.disabled = false;
-      btn.textContent = 'Simpan';
+      await loadReturData();
+    } catch (err) {
       alert('Gagal update status: ' + err.message);
-    }).updateReturStatus(rowIndex, status, statusNota, nomorPO);
+      btn.textContent = 'Simpan';
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   function updateDistributorOptions() {
