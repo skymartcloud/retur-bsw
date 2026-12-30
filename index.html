@@ -24,6 +24,7 @@
       display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
     }
     header h1 { margin: 0; font-size: 20px; }
+    .header-meta { display: flex; gap: 12px; font-size: 12px; opacity: 0.95; flex-wrap: wrap; }
     .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
     .tab-btn {
       padding: 10px 18px; border: 1px solid var(--border); background: var(--card);
@@ -83,7 +84,6 @@
       border-radius: 8px; font-size: 13px; font-weight: 600;
     }
 
-    /* Box Buat List Retur & Accordion List */
     .create-box-btn {
       width: 100%; text-align: left; background: #eff6ff; border: 2px dashed #60a5fa;
       color: #1e40af; padding: 14px 18px; border-radius: 10px; font-size: 15px;
@@ -113,7 +113,6 @@
     .list-card-body.open { display: block; }
     .list-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 
-    /* Modal PIN */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
       display: none; align-items: center; justify-content: center; z-index: 999; padding: 16px;
@@ -132,7 +131,10 @@
 <div class="container">
   <header>
     <h1>📦 Sistem Input & Rekap Barang Retur</h1>
-    <span id="dbStatus" style="font-size:12px; opacity:0.9;">Memuat database barang...</span>
+    <div class="header-meta">
+      <span id="dbStatus">Memuat database barang...</span>
+      <span id="syncStatus">Sync: -</span>
+    </div>
   </header>
 
   <div class="tabs">
@@ -217,7 +219,7 @@
         <h2 style="margin:0; font-size:17px;">Rekap Retur (INPUT PAGE)</h2>
         <div style="display:flex; gap:8px;">
           <button class="btn btn-secondary" onclick="lockTabs()">🔒 Kunci Tab</button>
-          <button class="btn btn-secondary" onclick="loadReturData()">🔄 Refresh Data</button>
+          <button class="btn btn-secondary" onclick="syncAllFromSheet(true)">🔄 Refresh Data</button>
         </div>
       </div>
       <div class="table-wrap">
@@ -249,7 +251,10 @@
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
         <h2 style="margin:0; font-size:17px;">Rekap Retur per Distributor / Sales</h2>
-        <button class="btn btn-secondary" onclick="lockTabs()">🔒 Kunci Tab</button>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-secondary" onclick="lockTabs()">🔒 Kunci Tab</button>
+          <button class="btn btn-secondary" onclick="syncAllFromSheet(true)">🔄 Refresh Data</button>
+        </div>
       </div>
       <div class="filter-bar">
         <div class="form-group" style="min-width:260px;">
@@ -289,10 +294,9 @@
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
         <h2 style="margin:0; font-size:17px;">Data Penyerahan Returan</h2>
-        <button class="btn btn-secondary" onclick="loadPenyerahanLists()">🔄 Refresh List</button>
+        <button class="btn btn-secondary" onclick="syncAllFromSheet(true)">🔄 Refresh List</button>
       </div>
 
-      <!-- Box Klik: Buat List Retur -->
       <button type="button" class="create-box-btn" onclick="toggleBuilderPanel()">
         <span>➕ Buat List Retur</span>
         <span id="builderArrow">▼</span>
@@ -384,6 +388,8 @@
   let scannerRunning = false;
   let rekapUnlocked = false;
   let pendingTabId = null;
+  let isSyncing = false;
+  let syncTimer = null;
 
   function normalizeStatus(status) {
     const s = String(status || '').trim();
@@ -397,6 +403,11 @@
     if (s === 'Sudah Diambil Sales')       return { row: 'row-taken',   badge: 'badge-taken' };
     if (s === 'Proses Retur Selesai')      return { row: 'row-done',    badge: 'badge-done' };
     return { row: 'row-default', badge: 'badge-default' };
+  }
+
+  function setSyncLabel(text) {
+    const el = document.getElementById('syncStatus');
+    if (el) el.textContent = text;
   }
 
   function updateTabLockLabels() {
@@ -499,6 +510,20 @@
     return json;
   }
 
+  async function syncAllFromSheet(force = false) {
+    if (isSyncing && !force) return;
+    isSyncing = true;
+    try {
+      await Promise.all([loadReturData(), loadPenyerahanLists()]);
+      const now = new Date().toLocaleTimeString('id-ID', { hour12: false });
+      setSyncLabel(`Sync: ${now}`);
+    } catch (_) {
+      setSyncLabel('Sync: gagal');
+    } finally {
+      isSyncing = false;
+    }
+  }
+
   window.onload = async function() {
     try {
       const data = await apiGet('getProducts');
@@ -527,8 +552,17 @@
       document.getElementById('dbStatus').textContent = 'Gagal memuat database';
     }
 
-    await loadReturData();
-    await loadPenyerahanLists();
+    await syncAllFromSheet(true);
+
+    clearInterval(syncTimer);
+    syncTimer = setInterval(() => {
+      if (!document.hidden) syncAllFromSheet(false);
+    }, 25000);
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) syncAllFromSheet(false);
+    });
+    window.addEventListener('focus', () => syncAllFromSheet(false));
   };
 
   function lookupByBarcode(val) {
@@ -601,7 +635,7 @@
       document.getElementById('namaProduk').value = '';
       document.getElementById('qty').value = '';
       document.getElementById('alasan').value = '';
-      await loadReturData();
+      await syncAllFromSheet(true);
     } catch (err) {
       msg.style.color = '#dc2626';
       msg.textContent = 'Gagal menyimpan: ' + err.message;
@@ -612,17 +646,12 @@
   }
 
   async function loadReturData() {
-    try {
-      const rows = await apiGet('getRetur');
-      allReturData = Array.isArray(rows) ? rows : [];
-      renderRekapTable();
-      updateDistributorOptions();
-      renderDistributorTable();
-      renderBuilderItems();
-    } catch (err) {
-      document.getElementById('rekapTableBody').innerHTML =
-        `<tr><td colspan="10" style="text-align:center; color:#dc2626;">Gagal memuat data: ${escapeHtml(err.message)}</td></tr>`;
-    }
+    const rows = await apiGet('getRetur');
+    allReturData = Array.isArray(rows) ? rows : [];
+    renderRekapTable();
+    updateDistributorOptions();
+    renderDistributorTable();
+    renderBuilderItems();
   }
 
   function applyRowColorBySelect(rowIndex) {
@@ -695,7 +724,7 @@
       await apiPost({ action: 'updateStatus', rowIndex, status, statusNota, nomorPO });
       btn.textContent = '✓ OK';
       setTimeout(() => btn.textContent = 'Simpan', 1200);
-      await loadReturData();
+      await syncAllFromSheet(true);
     } catch (err) {
       alert('Gagal update status: ' + err.message);
       btn.textContent = 'Simpan';
@@ -754,7 +783,6 @@
     }).join('');
   }
 
-  // ===== TAB 4: DATA PENYERAHAN RETURAN =====
   function toggleBuilderPanel() {
     const panel = document.getElementById('listBuilderPanel');
     const arrow = document.getElementById('builderArrow');
@@ -836,21 +864,17 @@
     openListIds.add(idList);
     msg.style.color = '#16a34a';
     msg.textContent = `✓ List ${idList} dibuat (${items.length} item). Klik "Simpan ke Sheet" di dalam list.`;
-    toggleAllBuilder(false);
     document.getElementById('checkAllBuilder').checked = false;
     renderPenyerahanLists();
   }
 
   async function loadPenyerahanLists() {
-    try {
-      const saved = await apiGet('getPenyerahan');
-      const drafts = penyerahanLists.filter(l => !l.saved);
-      penyerahanLists = [...drafts, ...(Array.isArray(saved) ? saved : [])];
-      renderPenyerahanLists();
-    } catch (err) {
-      document.getElementById('penyerahanListsContainer').innerHTML =
-        `<div style="color:#dc2626; text-align:center; padding:16px;">Gagal memuat list penyerahan: ${escapeHtml(err.message)}</div>`;
-    }
+    const saved = await apiGet('getPenyerahan');
+    const savedArr = Array.isArray(saved) ? saved : [];
+    const savedIds = new Set(savedArr.map(l => l.idList));
+    const drafts = penyerahanLists.filter(l => !l.saved && !savedIds.has(l.idList));
+    penyerahanLists = [...drafts, ...savedArr];
+    renderPenyerahanLists();
   }
 
   function toggleListCard(idList) {
@@ -943,7 +967,7 @@
         items: list.items
       });
       list.saved = true;
-      renderPenyerahanLists();
+      await syncAllFromSheet(true);
     } catch (err) {
       alert('Gagal menyimpan ke sheet: ' + err.message);
       btn.disabled = false;
